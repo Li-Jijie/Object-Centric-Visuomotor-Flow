@@ -110,26 +110,13 @@ class DinoSlotEncoder(nn.Module):
         self.processor = AutoImageProcessor.from_pretrained(
             dino_model_path, local_files_only=True
         )
-        # Extract normalization parameters from the processor config
-        # HF formula: pixel = (image * rescale_factor - mean) / std
-        # For [0,1] input with rescale_factor=1/255, this is equivalent to
-        # (image * 1/255 - mean) / std = (image - mean * 255) / (std * 255)
-        proc_cfg = self.processor
-        rescale = float(getattr(proc_cfg, "rescale_factor", 1.0 / 255.0))
-        mean = [0.485, 0.456, 0.406]
-        std = [0.229, 0.224, 0.225]
-        if hasattr(proc_cfg, "image_mean"):
-            mean = [float(v) for v in proc_cfg.image_mean]
-        if hasattr(proc_cfg, "image_std"):
-            std = [float(v) for v in proc_cfg.image_std]
-        # Pre-compute mean and std in [0,1] input space
+        mean = [float(v) for v in self.processor.image_mean]
+        std = [float(v) for v in self.processor.image_std]
         self.register_buffer(
-            "norm_mean",
-            torch.tensor([m / rescale for m in mean], dtype=torch.float32).view(1, 3, 1, 1),
+            "norm_mean", torch.tensor(mean, dtype=torch.float32).view(1, 3, 1, 1),
         )
         self.register_buffer(
-            "norm_std",
-            torch.tensor([s / rescale for s in std], dtype=torch.float32).view(1, 3, 1, 1),
+            "norm_std", torch.tensor(std, dtype=torch.float32).view(1, 3, 1, 1),
         )
 
         # ── Load slot weights from distill checkpoint ──
@@ -285,15 +272,13 @@ class DinoSlotEncoder(nn.Module):
         """
         Normalize RGB images using DINOv3's own processor parameters.
 
-        Matches the HuggingFace DINOv3ViTImageProcessorFast formula:
-            pixel = (image * rescale_factor - mean) / std
-        Rearranged for [0,1] input:
-            pixel = (image - mean/rescale) / (std/rescale)
+        RGB is resized, quantized to uint8 precision (as in distillation),
+        and normalized once with the processor's channel mean and std.
 
         Args:
             rgb: [..., 3, H, W] in [0, 1]
         Returns:
-            pixel_values: [..., 3, 224, 224] normalized
+            pixel_values: [..., 3, img_size, img_size] normalized
         """
         # Resize to model input size
         if rgb.shape[-2:] != (self.img_size, self.img_size):
@@ -304,6 +289,7 @@ class DinoSlotEncoder(nn.Module):
                 mode="bilinear", align_corners=False,
             )
             rgb = flat.reshape(*lead_dims, *flat.shape[-3:])
+        rgb = (rgb.clamp(0.0, 1.0) * 255.0).round() / 255.0
         return (rgb - self.norm_mean) / self.norm_std
 
     # ------------------------------------------------------------------
@@ -316,7 +302,7 @@ class DinoSlotEncoder(nn.Module):
         # Walk the model to find ModuleList of transformer layers
         candidates = []
         for name, module in self.dino.named_modules():
-            if isinstance(module, nn.ModuleList) and len(module) > self.dino_layer:
+            if isinstance(module, nn.ModuleList) and len(module) >= self.dino_layer:
                 # Check if modules inside look like transformer blocks
                 first = module[0]
                 if hasattr(first, "forward"):
@@ -325,7 +311,9 @@ class DinoSlotEncoder(nn.Module):
             raise RuntimeError("Cannot find transformer layer ModuleList in DINO model")
         # Pick the one with most layers (encoder, not decoder)
         candidates.sort(key=lambda x: -x[0])
-        target = candidates[0][1][self.dino_layer]
+        if not 1 <= self.dino_layer <= len(candidates[0][1]):
+            raise ValueError("dino_layer must be in [1, transformer depth]")
+        target = candidates[0][1][self.dino_layer - 1]
         self._cached_target_layer = target
         return target
 

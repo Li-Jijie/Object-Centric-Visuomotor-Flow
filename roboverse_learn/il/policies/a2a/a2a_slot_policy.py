@@ -339,7 +339,6 @@ class A2ASlotImagePolicy(A2AImagePolicy):
                 nn.Linear(64, 9),  # 9D joint offset (UR3:7D handled by robot_dim)
             )
             # Separate copy for start correction: same structure, isolated from Condition pathway
-# Old start correction modules removed — using offset_mlp instead
 
         # Centroid-based condition encoding (for slot_cond and dino_two_scale).
         self._centroid_needed = (self.start_use_centroid and self.slot_start_enable) or self.dino_two_scale_enable
@@ -853,7 +852,9 @@ class A2ASlotImagePolicy(A2AImagePolicy):
             global_centroid: [B, 2] or None (fine centroid for start correction)
             where_stats:     [B, 3] or None (log area, std_x, std_y in global frame)
         """
-        head_cam = nobs["head_cam"][:, : self.n_obs_steps, ...]  # [B, T, 3, H, W]
+        head_cam = self.normalizer["head_cam"].unnormalize(
+            nobs["head_cam"][:, : self.n_obs_steps, ...]
+        )  # [B, T, 3, H, W], RGB [0,1]
         B, T, C, H_img, W_img = head_cam.shape
         device = head_cam.device
 
@@ -1144,7 +1145,7 @@ class A2ASlotImagePolicy(A2AImagePolicy):
             if obj_latent is None:
                 raise ValueError("obj_latent is required when slot_start_enable=True")
             # offset_mlp already corrected history at raw level → encoder → clean z0
-            # skip _compute_start_latent (old latent-space correction) to avoid double correction
+            # Apply the joint-space offset before encoding the action history.
             start_latent = history_latents
             gate = torch.zeros(history_latents.shape[0], device=history_latents.device)
         else:
@@ -1513,8 +1514,6 @@ class A2ASlotImagePolicy(A2AImagePolicy):
         # Teaches delta to undo history jitter: MSE(start_latent, clean_history).
         # When history is clean (no jitter, gate≈0), this loss is naturally ≈0.
         # When history is jittered, delta must fix it back to clean_history.
-        # correction_loss removed: offset_mlp handles correction at raw level. 
-        # Old correction_loss gradient would corrupt history_action_encoder.
         metrics["correction_loss"] = 0.0
         metrics["alignment_loss"] = 0.0
 

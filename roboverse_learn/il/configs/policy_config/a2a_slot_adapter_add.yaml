@@ -2,12 +2,6 @@
 # Visual conditioning: ResNet features + DINOv3 slot features fused.
 # Condition = fuse([ResNet_vis, proprio_cond, slot_cond])
 #
-# Key changes from the broken version:
-#   1. ResNet loaded with ImageNet pretrained weights (not random init)
-#   2. dino_enable=true → loads frozen DINOv3 + slot from distill ckpt
-#   3. slot_distill_ckpt disabled (DINOv3 handles its own loading)
-#   4. history_noise_std=0.0 (avoid train-inference mismatch)
-
 _target_: roboverse_learn.il.policies.a2a.a2a_slot_policy.A2ASlotImagePolicy
 
 shape_meta: ${shape_meta}

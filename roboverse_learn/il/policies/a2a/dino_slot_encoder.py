@@ -35,7 +35,7 @@ class DinoSlotEncoder(nn.Module):
         img_size: int = 224,
         freeze_dino: bool = True,
         freeze_slot: bool = True,
-        dino_layer: int = 12,
+        dino_layer: int = 9,
     ):
         super().__init__()
         self.num_slots = num_slots
@@ -138,10 +138,13 @@ class DinoSlotEncoder(nn.Module):
 
         # Read training hyperparams that affect inference
         train_args = payload.get("args", {})
-        ckpt_dino_layer = train_args.get("dino_layer", None)
-        if ckpt_dino_layer is not None and ckpt_dino_layer != self.dino_layer:
-            print(f"[DinoSlotEncoder] overriding dino_layer {self.dino_layer}→{ckpt_dino_layer} (from checkpoint)")
-            self.dino_layer = int(ckpt_dino_layer)
+        saved_layers = (payload.get("dino_layer"), train_args.get("dino_layer"))
+        for saved_layer in saved_layers:
+            if saved_layer is not None and int(saved_layer) != self.dino_layer:
+                raise ValueError(
+                    f"Slot checkpoint uses DINO block {saved_layer}, but the policy "
+                    f"specifies block {self.dino_layer}: {ckpt_path}"
+                )
 
         slot_map = {
             "token_proj.weight": "token_proj.weight",

@@ -11,7 +11,7 @@ name: robot_${task_name}
 _target_: roboverse_learn.il.runners.default_runner.DefaultRunner
 
 
-image_shape: &image_shape [3, 448, 448]
+image_shape: &image_shape [3, 256, 256]
 shape_meta: &shape_meta
   # acceptable types: rgb, low_dim
   obs:

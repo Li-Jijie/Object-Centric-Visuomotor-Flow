@@ -41,7 +41,7 @@ dino_slot_dim: 256
 dino_slot_heads: 4
 dino_img_size: 448
 dino_freeze: true
-dino_layer: 9                   # matches training preset (auto-detected from ckpt)
+dino_layer: 9                   # 1-based DINO block number; must match slot distillation
 dino_two_scale_enable: true     # two-scale: coarse→crop→fine slot for condition
 
 # ── Slot selection ──

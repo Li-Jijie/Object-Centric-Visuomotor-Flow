@@ -146,7 +146,7 @@ class A2ASlotImagePolicy(A2AImagePolicy):
         cond_where_film_max_scale: float = 0.25,
         cond_where_stats_hidden_dim: int = 128,
         dino_freeze: bool = True,
-        dino_layer: int = 12,
+        dino_layer: int = 9,
         robot_dim: int = None,  # auto-set by il_run.sh for UR3
         delta_action_history_enable: bool = False,
         # Stage 2: freeze flow backbone, only train start correction

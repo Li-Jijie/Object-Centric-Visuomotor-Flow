@@ -114,7 +114,7 @@ class FrozenDinoSlotModel(nn.Module):
         device: torch.device,
         teacher_fp16: bool,
         mask_decoder_mode: str = "upsample",
-        dino_layer: int = 12,
+        dino_layer: int = 9,
         two_scale_enable: bool = False,
     ):
         super().__init__()
@@ -230,10 +230,9 @@ class FrozenDinoSlotModel(nn.Module):
         x = pixel_values
         with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=self.teacher_fp16):
             out = self.dino(pixel_values=x, output_hidden_states=True)
-            if self.dino_layer < len(out.hidden_states):
-                tokens = out.hidden_states[self.dino_layer]
-            else:
-                tokens = out.last_hidden_state
+            if not 1 <= self.dino_layer < len(out.hidden_states):
+                raise ValueError(f"Invalid DINO block number: {self.dino_layer}")
+            tokens = out.hidden_states[self.dino_layer]
 
         exp_h = max(1, int(x.shape[-2]) // self.patch_size)
         exp_w = max(1, int(x.shape[-1]) // self.patch_size)
@@ -345,7 +344,7 @@ def parse_args():
     p.add_argument("--max-samples", type=int, default=0, help="Cap total training samples (0=no cap).")
 
     p.add_argument("--img-size", type=int, default=224)
-    p.add_argument("--dino-layer", type=int, default=12, help="Which DINO block to extract tokens from (9=more spatial, 12=more semantic).")
+    p.add_argument("--dino-layer", type=int, default=9, help="DINO block number (1-based).")
     p.add_argument("--two-scale-enable", action="store_true", help="Enable two-scale: coarse→crop→fine head.")
     p.add_argument("--two-scale-crop-prob", type=float, default=1.0, help="Probability of using cropped sample for fine head.")
     p.add_argument("--two-scale-crop-ratio", type=float, default=0.5, help="Crop size ratio.")

@@ -116,6 +116,40 @@ python roboverse_learn/il/data2zarr_dp.py \
   --require_task_mask
 ```
 
+### Pick Cube and Push Cube demonstrations
+
+Set the red cube's `PrimitiveCubeCfg.size` to `(0.06, 0.06, 0.06)` meters in
+the corresponding task file under `roboverse_pack/tasks/maniskill/`
+(`pick_cube.py` or `push_cube.py`). Use the same cube dimensions in the
+task configuration for evaluation.
+
+Run the following from the repository root. Set `TASK=push_cube` for Push Cube.
+
+```bash
+TASK=pick_cube
+DEMO_DIR="$PWD/roboverse_demo/${TASK}_60mm"
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+
+# Collect 100 successful replays with 448 × 448 RGB observations.
+"$ISAAC_SIM_ROOT/python.sh" scripts/advanced/collect_demo.py \
+  --task "$TASK" --robot franka --sim isaacsim --headless \
+  --level 0 --scene-mode 0 --num-demo-success 100 \
+  --camera-width 448 --camera-height 448 \
+  --custom-save-dir "$DEMO_DIR"
+
+# Generate task masks for the recorded RGB frames in the SAM3 environment.
+python scripts/advanced/postprocess_task_mask_sam3.py \
+  --demo-root "$DEMO_DIR/success" --model-path "$SAM3_MODEL_PATH" \
+  --device cuda:0 --threshold 0.35 --mask-threshold 0.5 \
+  --prompt "red cube" --prompt "red block"
+
+# Export the successful demonstrations with masks in the policy environment.
+python roboverse_learn/il/data2zarr_dp.py \
+  --task_name "${TASK}FrankaL0_obs:joint_pos_act:joint_pos" \
+  --metadata_dir "$DEMO_DIR/success" --expert_data_num 100 \
+  --observation_space joint_pos --action_space joint_pos --require_task_mask
+```
+
 ## Training
 
 Train a frozen-DINO slot head for each task. The camera-ready configuration uses 448-pixel inputs, DINO layer 9, two slots, and a two-stage coarse-to-fine head:
